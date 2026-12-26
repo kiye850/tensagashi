@@ -84,9 +84,9 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
   <p class="msg" id="msg"></p>
   <div class="row" style="grid-column:1/-1;margin-top:6px">
     <button class="pri" id="gps" type="button">現在地を取得</button>
-    <label class="tog"><input type="checkbox" id="live"> リアルタイム表示</label>
+    <label class="tog"><input type="checkbox" id="live"> 地図を自動で拡大</label>
   </div>
-  <p class="note" style="grid-column:1/-1;margin:0">リアルタイム表示をオンにすると、矢印がスマホの向きに合わせて回り、地図も現在地と目的の点が入るように自動で拡大します。</p>
+  <p class="note" style="grid-column:1/-1;margin:0">矢印はいつもスマホの向きに合わせて回ります。「地図を自動で拡大」をオンにすると、地図も現在地と目的の点が入るように自動で拡大します。</p>
 </section>
 
 <h2>地図</h2>
@@ -306,7 +306,7 @@ function retryGps(ms) {
 $('gps').onclick = () => {
   if (!navigator.geolocation) { gpsNote('この端末では位置情報が使えません。'); return; }
   gpsOn = true; lastFix = Date.now(); gpsNote('位置を取得しています…');
-  startGps();
+  startGps(); startCompass();
 };
 // 25秒位置が来なければ取り直す。画面に戻ったときや電波が戻ったときも取り直す
 setInterval(() => { if (gpsOn && !document.hidden && Date.now() - lastFix > 25000) { lastFix = Date.now(); startGps(); } }, 5000);
@@ -356,14 +356,14 @@ async function startCompass() {
   try {
     if (IOS && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0;
     useSensor(); useEvents(); compassOn = true;
-    setTimeout(() => { if (st.live && !lastEv) $('msg').textContent = 'このスマホではコンパスが取れません。矢印は北を上にして表示します。'; }, 5000);
+    setTimeout(() => { if (!lastEv) $('msg').textContent = 'このスマホではコンパスが取れません。矢印は北を上にして表示します。'; }, 5000);
     return true;
   } catch (e) { $('msg').textContent = 'コンパスが使えません。矢印は北を上にして表示します。'; return false; }
 }
 // センサーもイベントも3秒以上黙っていたら、センサーだけ起こし直す(5秒に1回まで)
 let sensorKick = 0;
 setInterval(() => {
-  if (!compassOn || !st.live || !sensor || document.hidden) return;
+  if (!compassOn || !sensor || document.hidden) return;
   const now = Date.now();
   if (now - lastEv > 3000 && now - sensorKick > 5000) { sensorKick = now; try { sensor.stop(); sensor.start(); } catch (e) {} }
 }, 1000);
@@ -372,7 +372,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && se
 // 矢印は画面の書き換えのたびに少しずつ目標の向きへ回す(一番近い回り方で)
 function draw() {
   if (curAz != null) {
-    const live = st.live && heading != null;
+    const live = heading != null;
     const tRot = live ? curAz - heading : curAz, tN = live ? -heading : 0;
     dispRot += (((tRot - dispRot) % 360 + 540) % 360 - 180) * 0.3;
     dispN += (((tN - dispN) % 360 + 540) % 360 - 180) * 0.3;
@@ -392,7 +392,7 @@ function autoFit() {
 $('live').checked = !!st.live;
 $('live').onchange = async e => {
   st.live = e.target.checked; save();
-  if (st.live) { await startCompass(); lastFit = 0; autoFit(); } else { $('msg').textContent = ''; }
+  if (st.live) { lastFit = 0; autoFit(); }
   update();
 };
 
@@ -553,7 +553,7 @@ $('list').onclick = e => {
 };
 
 render();
-if (st.live && !IOS) startCompass();
+if (!IOS) startCompass();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && window.self === window.top) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
