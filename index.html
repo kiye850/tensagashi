@@ -105,6 +105,7 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
   <p class="note">保存は「今選んでいる地図の種類」だけです。表示中の範囲を、今の拡大から3段階細かい所まで保存します。保存した地図は電波がなくても表示されます。</p>
   <p class="note" id="sizeinfo"></p>
   <div class="row"><button type="button" id="sizecheck">容量を確認</button><button type="button" id="clearmap">保存した地図を消す</button></div>
+  <p class="note" id="cdiag"></p>
 </details>
 
 <h2>点を登録</h2>
@@ -284,6 +285,8 @@ function startGps() {
   watch = navigator.geolocation.watchPosition(p => {
     pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
     lastFix = Date.now();
+    const c = p.coords;
+    if (c.heading != null && !isNaN(c.heading) && c.speed > 0.6 && Date.now() - lastEv > 3000) onHead(c.heading, true);
     if (pos.acc > 15) gpsNote('精度が低めです。空の開けた所で少し待つと良くなります。');
     else if (gpsMsg) gpsNote('');
     $('gps').textContent = 'GPS使用中';
@@ -314,61 +317,43 @@ const regain = () => { if (gpsOn && !document.hidden) startGps(); };
 document.addEventListener('visibilitychange', regain);
 addEventListener('online', regain);
 
-// コンパス
-// Androidは方位センサー(AbsoluteOrientationSensor)を直接読む。使えなければ向きのイベントで受ける。
-// どちらも一度だけ始め、止めたり付け直したりはしない(付け直すとセンサーが起動し直して途切れるため)。
-let smooth = null, lastEv = 0, lastSensor = 0, curAz = null, dispRot = 0, dispN = 0, sensor = null, source = '';
-function onHead(h) {
+// コンパス(スマホの向きの知らせを受けるだけの、いちばん素直な形。一度付けたら外さない)
+let smooth = null, lastEv = 0, curAz = null, dispRot = 0, dispN = 0, nAbs = 0, nRel = 0, nRelAbs = 0, gpsHead = false, compassMsg = false;
+function onHead(h, fromGps) {
   if (h == null || isNaN(h)) return;
-  const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-  h = (h + ang - DECL + 720) % 360;
+  if (!fromGps) {
+    const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+    h = (h + ang - DECL + 720) % 360; lastEv = Date.now(); gpsHead = false;
+  } else gpsHead = true;
   if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.35 + 360) % 360; }
-  heading = smooth; lastEv = Date.now();
+  heading = smooth;
+  if (compassMsg && !fromGps) { compassMsg = false; $('msg').textContent = ''; }
 }
 const IOS = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
-const hIos = e => { source = 'ev'; onHead(e.webkitCompassHeading); };
-const hAbs = e => { if (e.alpha == null || Date.now() - lastSensor < 700) return; source = 'ev'; onHead(360 - e.alpha); };
-function useEvents() {
-  if (IOS) addEventListener('deviceorientation', hIos);
-  else if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', hAbs);
-  else addEventListener('deviceorientation', e => { if (e.absolute) hAbs(e); });
-}
-function useSensor() {
-  if (IOS || !('AbsoluteOrientationSensor' in window)) return false;
-  try {
-    const s = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: 'screen' });
-    s.addEventListener('reading', () => {
-      const [x, y, z, w] = s.quaternion;
-      // 画面の上方向が向いている方角(北から時計回り)
-      const hd = Math.atan2(2 * (x * y - z * w), 1 - 2 * (x * x + z * z)) * 180 / Math.PI;
-      source = 'sensor'; lastSensor = Date.now();
-      // referenceFrame 'screen' で画面の回転は反映済みなので、onHead で足す分を先に引いておく
-      onHead((hd + 360) % 360 - ((screen.orientation && screen.orientation.angle) || window.orientation || 0));
-    });
-    s.addEventListener('error', () => { sensor = null; });
-    s.start(); sensor = s;
-    return true;
-  } catch (e) { sensor = null; return false; }
+function onAbs(e) { nAbs++; if (e.alpha != null) onHead(360 - e.alpha); }
+function onRel(e) {
+  nRel++;
+  if (e.webkitCompassHeading != null) { onHead(e.webkitCompassHeading); return; }
+  if (e.absolute && e.alpha != null) { nRelAbs++; if (Date.now() - lastEv > 500) onHead(360 - e.alpha); }
 }
 let compassOn = false;
 async function startCompass() {
   if (compassOn) return true;
   try {
     if (IOS && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0;
-    useSensor(); useEvents(); compassOn = true;
-    setTimeout(() => { if (!lastEv) $('msg').textContent = 'このスマホではコンパスが取れません。矢印は北を上にして表示します。'; }, 5000);
+    addEventListener('deviceorientationabsolute', onAbs);
+    addEventListener('deviceorientation', onRel);
+    compassOn = true;
+    setTimeout(() => { if (!lastEv) { compassMsg = true; $('msg').textContent = 'コンパスの向きが届いていません。歩くとGPSの進む向きで矢印を回します。'; } }, 6000);
     return true;
-  } catch (e) { $('msg').textContent = 'コンパスが使えません。矢印は北を上にして表示します。'; return false; }
+  } catch (e) { $('msg').textContent = 'コンパスが使えません。歩くとGPSの進む向きで矢印を回します。'; return false; }
 }
-// センサーもイベントも3秒以上黙っていたら、センサーだけ起こし直す(5秒に1回まで)
-let sensorKick = 0;
+// うまく動かないとき用の表示(保存した地図の管理の下)
 setInterval(() => {
-  if (!compassOn || !sensor || document.hidden) return;
-  const now = Date.now();
-  if (now - lastEv > 3000 && now - sensorKick > 5000) { sensorKick = now; try { sensor.stop(); sensor.start(); } catch (e) {} }
+  const el = $('cdiag'); if (!el) return;
+  const ago = lastEv ? Math.round((Date.now() - lastEv) / 1000) + '秒前' : 'まだなし';
+  el.textContent = `コンパス:${compassOn ? '開始済み' : '未開始'}/最後に向きが届いたのは ${ago}/受信 絶対${nAbs}回・通常${nRel}回(うち北基準${nRelAbs}回)${gpsHead ? '/今はGPSの進む向きを使用中' : ''}`;
 }, 1000);
-// 画面を消して戻ったときも、センサーを起こし直す
-document.addEventListener('visibilitychange', () => { if (!document.hidden && sensor) { try { sensor.start(); } catch (e) {} } });
 // 矢印は画面の書き換えのたびに少しずつ目標の向きへ回す(一番近い回り方で)
 function draw() {
   if (curAz != null) {
