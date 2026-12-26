@@ -295,43 +295,54 @@ $('gps').onclick = () => {
   }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
 };
 
-// コンパス(止まっても自動で受け直す)
-let smooth = null, lastEv = 0, curAz = null, dispRot = 0, dispN = 0, stall = 0;
+// コンパス
+// Androidは方位センサー(AbsoluteOrientationSensor)を直接読む。使えなければ向きのイベントで受ける。
+// どちらも一度だけ始め、止めたり付け直したりはしない(付け直すとセンサーが起動し直して途切れるため)。
+let smooth = null, lastEv = 0, curAz = null, dispRot = 0, dispN = 0, sensor = null, source = '';
 function onHead(h) {
   if (h == null || isNaN(h)) return;
   const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   h = (h + ang - DECL + 720) % 360;
   if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.35 + 360) % 360; }
   heading = smooth; lastEv = Date.now();
-  if (stall) { stall = 0; $('msg').textContent = ''; }
 }
 const IOS = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
-const hIos = e => onHead(e.webkitCompassHeading);
-const hAbs = e => { if (e.alpha != null) onHead(360 - e.alpha); };
-const hRel = e => { if (e.absolute && e.alpha != null) onHead(360 - e.alpha); };
-function attach() {
-  removeEventListener('deviceorientation', hIos); removeEventListener('deviceorientationabsolute', hAbs); removeEventListener('deviceorientation', hRel);
+const hIos = e => { source = 'ev'; onHead(e.webkitCompassHeading); };
+const hAbs = e => { if (sensor || e.alpha == null) return; source = 'ev'; onHead(360 - e.alpha); };
+function useEvents() {
   if (IOS) addEventListener('deviceorientation', hIos);
-  else { if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', hAbs); addEventListener('deviceorientation', hRel); }
+  else if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', hAbs);
+  else addEventListener('deviceorientation', e => { if (e.absolute) hAbs(e); });
+}
+function useSensor() {
+  if (IOS || !('AbsoluteOrientationSensor' in window)) return false;
+  try {
+    const s = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: 'screen' });
+    s.addEventListener('reading', () => {
+      const [x, y, z, w] = s.quaternion;
+      // 画面の上方向が向いている方角(北から時計回り)
+      const hd = Math.atan2(2 * (x * y - z * w), 1 - 2 * (x * x + z * z)) * 180 / Math.PI;
+      source = 'sensor';
+      // referenceFrame 'screen' で画面の回転は反映済みなので、onHead で足す分を先に引いておく
+      onHead((hd + 360) % 360 - ((screen.orientation && screen.orientation.angle) || window.orientation || 0));
+    });
+    s.addEventListener('error', () => { sensor = null; });
+    s.start(); sensor = s;
+    return true;
+  } catch (e) { sensor = null; return false; }
 }
 let compassOn = false;
 async function startCompass() {
   if (compassOn) return true;
   try {
     if (IOS && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0;
-    attach(); compassOn = true; lastEv = Date.now();
+    useSensor(); useEvents(); compassOn = true;
+    setTimeout(() => { if (st.live && !lastEv) $('msg').textContent = 'このスマホではコンパスが取れません。矢印は北を上にして表示します。'; }, 5000);
     return true;
   } catch (e) { $('msg').textContent = 'コンパスが使えません。矢印は北を上にして表示します。'; return false; }
 }
-// 1秒ごとに見張り、向きの知らせが1.5秒来なければ受け直す
-setInterval(() => {
-  if (!compassOn || !st.live || document.hidden) return;
-  if (Date.now() - lastEv > 1500) {
-    attach(); stall++;
-    if (stall >= 3) $('msg').textContent = 'コンパスの反応が止まっています。スマホを8の字に大きく回すと戻ることがあります。';
-  }
-}, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && compassOn) { attach(); lastEv = Date.now(); } });
+// 画面を消して戻ったときだけ、センサーを起こし直す
+document.addEventListener('visibilitychange', () => { if (!document.hidden && sensor) { try { sensor.start(); } catch (e) {} } });
 // 矢印は画面の書き換えのたびに少しずつ目標の向きへ回す(一番近い回り方で)
 function draw() {
   if (curAz != null) {
@@ -355,7 +366,7 @@ function autoFit() {
 $('live').checked = !!st.live;
 $('live').onchange = async e => {
   st.live = e.target.checked; save();
-  if (st.live) { await startCompass(); lastFit = 0; autoFit(); } else { stall = 0; $('msg').textContent = ''; }
+  if (st.live) { await startCompass(); lastFit = 0; autoFit(); } else { $('msg').textContent = ''; }
   update();
 };
 
