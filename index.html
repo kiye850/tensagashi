@@ -34,7 +34,6 @@ label{display:block;font-size:13px;color:var(--sub)}
 .meta{font-size:14px;color:var(--sub);grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 12px}
 .meta b{color:var(--ink);font-weight:600}
 #arrow{width:112px;height:112px;display:block}
-#arrowG{transition:transform .25s linear}
 .msg{grid-column:1/-1;font-size:14px;margin:4px 0 0;color:var(--warn)}
 .msg:empty{display:none}
 .ok{color:var(--pri)!important;font-weight:700}
@@ -61,7 +60,6 @@ a{color:var(--pri)}
 details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--pri);font-weight:600}
 .leaflet-container{font:inherit}
 @media(max-width:420px){.nav{grid-template-columns:minmax(0,1fr) 90px}#arrow{width:90px;height:90px}.dist{font-size:38px}}
-@media(prefers-reduced-motion:reduce){#arrowG{transition:none}}
 </style>
 </head>
 <body>
@@ -275,9 +273,7 @@ function update() {
   $('cur').textContent = `${t.zone}系 X ${c.x.toFixed(1)} / Y ${c.y.toFixed(1)}`;
   $('acc').textContent = pos.acc ? '±' + Math.round(pos.acc) + ' m' : '--';
   $('acc').style.color = pos.acc > 15 ? 'var(--warn)' : '';
-  const rot = heading == null || !st.live ? r.az : r.az - heading;
-  $('arrowG').style.transform = `rotate(${rot}deg)`;
-  $('nlab').setAttribute('transform', heading == null || !st.live ? '' : `rotate(${-heading})`);
+  curAz = r.az;
 }
 
 // GPS
@@ -299,33 +295,57 @@ $('gps').onclick = () => {
   }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
 };
 
-// コンパス
-let smooth = null;
+// コンパス(止まっても自動で受け直す)
+let smooth = null, lastEv = 0, curAz = null, dispRot = 0, dispN = 0, stall = 0;
 function onHead(h) {
   if (h == null || isNaN(h)) return;
   const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   h = (h + ang - DECL + 720) % 360;
-  if (smooth == null) smooth = h; else { let d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.25 + 360) % 360; }
-  heading = smooth; update();
+  if (smooth == null) smooth = h; else { const d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.35 + 360) % 360; }
+  heading = smooth; lastEv = Date.now();
+  if (stall) { stall = 0; $('msg').textContent = ''; }
+}
+const IOS = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
+const hIos = e => onHead(e.webkitCompassHeading);
+const hAbs = e => { if (e.alpha != null) onHead(360 - e.alpha); };
+const hRel = e => { if (e.absolute && e.alpha != null) onHead(360 - e.alpha); };
+function attach() {
+  removeEventListener('deviceorientation', hIos); removeEventListener('deviceorientationabsolute', hAbs); removeEventListener('deviceorientation', hRel);
+  if (IOS) addEventListener('deviceorientation', hIos);
+  else { if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', hAbs); addEventListener('deviceorientation', hRel); }
 }
 let compassOn = false;
 async function startCompass() {
   if (compassOn) return true;
   try {
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      const r = await DeviceOrientationEvent.requestPermission();
-      if (r !== 'granted') throw 0;
-      addEventListener('deviceorientation', e => onHead(e.webkitCompassHeading));
-    } else if ('ondeviceorientationabsolute' in window) {
-      addEventListener('deviceorientationabsolute', e => e.alpha != null && onHead(360 - e.alpha));
-    } else {
-      addEventListener('deviceorientation', e => e.absolute && e.alpha != null && onHead(360 - e.alpha));
-    }
-    compassOn = true;
-    setTimeout(() => { if (heading == null && st.live) $('msg').textContent = 'コンパスが取れません。矢印は北を上にして表示します。'; }, 3000);
+    if (IOS && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw 0;
+    attach(); compassOn = true; lastEv = Date.now();
     return true;
   } catch (e) { $('msg').textContent = 'コンパスが使えません。矢印は北を上にして表示します。'; return false; }
 }
+// 1秒ごとに見張り、向きの知らせが1.5秒来なければ受け直す
+setInterval(() => {
+  if (!compassOn || !st.live || document.hidden) return;
+  if (Date.now() - lastEv > 1500) {
+    attach(); stall++;
+    if (stall >= 3) $('msg').textContent = 'コンパスの反応が止まっています。スマホを8の字に大きく回すと戻ることがあります。';
+  }
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && compassOn) { attach(); lastEv = Date.now(); } });
+// 矢印は画面の書き換えのたびに少しずつ目標の向きへ回す(一番近い回り方で)
+function draw() {
+  if (curAz != null) {
+    const live = st.live && heading != null;
+    const tRot = live ? curAz - heading : curAz, tN = live ? -heading : 0;
+    dispRot += (((tRot - dispRot) % 360 + 540) % 360 - 180) * 0.3;
+    dispN += (((tN - dispN) % 360 + 540) % 360 - 180) * 0.3;
+    dispRot %= 360; dispN %= 360;
+    $('arrowG').setAttribute('transform', `rotate(${dispRot.toFixed(1)})`);
+    $('nlab').setAttribute('transform', `rotate(${dispN.toFixed(1)})`);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
 let lastFit = 0;
 function autoFit() {
   if (!st.live || !map || !pos || !target()) return;
@@ -335,7 +355,7 @@ function autoFit() {
 $('live').checked = !!st.live;
 $('live').onchange = async e => {
   st.live = e.target.checked; save();
-  if (st.live) { await startCompass(); lastFit = 0; autoFit(); }
+  if (st.live) { await startCompass(); lastFit = 0; autoFit(); } else { stall = 0; $('msg').textContent = ''; }
   update();
 };
 
@@ -496,7 +516,7 @@ $('list').onclick = e => {
 };
 
 render();
-if (st.live && !(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')) startCompass();
+if (st.live && !IOS) startCompass();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && window.self === window.top) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
