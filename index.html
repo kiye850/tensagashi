@@ -27,17 +27,20 @@ select,input,textarea{min-height:44px;padding:8px 10px;border-radius:10px;border
 label{display:block;font-size:13px;color:var(--sub)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>*{flex:1 1 auto}
-.nav{background:var(--card);border-radius:16px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:6px 14px;align-items:center}
+.nav{background:var(--card);border-radius:16px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:6px 14px;align-items:center}
 .nav .tgt{grid-column:1/-1}
 .dist{font-size:46px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
 .dir{font-size:18px;font-weight:600}
 .meta{font-size:14px;color:var(--sub);grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 12px}
 .meta b{color:var(--ink);font-weight:600}
-#arrow{width:150px;height:150px;display:block}
+#arrow{width:112px;height:112px;display:block}
 #arrowG{transition:transform .25s linear}
 .msg{grid-column:1/-1;font-size:14px;margin:4px 0 0;color:var(--warn)}
 .msg:empty{display:none}
 .ok{color:var(--pri)!important;font-weight:700}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;color:var(--ink);cursor:pointer}
+.tog input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--pri)}
+.done{color:var(--pri)!important}
 #map{height:48vh;min-height:300px;border-radius:14px;border:1px solid var(--line);margin-top:8px;background:var(--card)}
 .seg{display:flex;gap:0;margin-top:10px}
 .seg button{flex:1;border-radius:0}
@@ -57,7 +60,7 @@ li .b button{min-height:40px;padding:6px 10px;font-size:14px}
 a{color:var(--pri)}
 details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--pri);font-weight:600}
 .leaflet-container{font:inherit}
-@media(max-width:420px){.nav{grid-template-columns:minmax(0,1fr) 120px}#arrow{width:120px;height:120px}.dist{font-size:38px}}
+@media(max-width:420px){.nav{grid-template-columns:minmax(0,1fr) 90px}#arrow{width:90px;height:90px}.dist{font-size:38px}}
 @media(prefers-reduced-motion:reduce){#arrowG{transition:none}}
 </style>
 </head>
@@ -77,18 +80,15 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
     <g id="arrowG"><path d="M0,-46 L20,10 L4,4 L4,38 L-4,38 L-4,4 L-20,10 Z" fill="#e8590c"/></g>
   </svg>
   <div class="meta">
-    <span>移動 <b id="dxy">--</b></span>
-    <span>GPS精度 <b id="acc">--</b></span>
-    <span>方位角 <b id="az">--</b></span>
-    <span>向き <b id="hd">コンパス未使用</b></span>
+    <span style="grid-column:1/-1">GPS精度 <b id="acc">--</b></span>
     <span style="grid-column:1/-1">現在地 <b id="cur">--</b></span>
   </div>
   <p class="msg" id="msg"></p>
   <div class="row" style="grid-column:1/-1;margin-top:6px">
     <button class="pri" id="gps" type="button">現在地を取得</button>
-    <button id="cmp" type="button">コンパスを使う</button>
+    <label class="tog"><input type="checkbox" id="live"> リアルタイム表示</label>
   </div>
-  <p class="note" style="grid-column:1/-1;margin:0">スマホのGPSは数メートルずれます。近くまで来たら杭や標識を目で探してください。</p>
+  <p class="note" style="grid-column:1/-1;margin:0">リアルタイム表示をオンにすると、矢印がスマホの向きに合わせて回り、地図も現在地と目的の点が入るように自動で拡大します。</p>
 </section>
 
 <h2>地図</h2>
@@ -103,9 +103,10 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
   <button type="button" id="savemap">この範囲を保存(圏外用)</button>
 </div>
 <p class="note" id="mapnote">地図:<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>(国土地理院)。地図が出なくても、矢印と距離は使えます。</p>
-<details><summary>保存した地図の管理</summary>
+<details id="mapmgr"><summary>保存した地図の管理(容量の確認)</summary>
   <p class="note">保存は「今選んでいる地図の種類」だけです。表示中の範囲を、今の拡大から3段階細かい所まで保存します。保存した地図は電波がなくても表示されます。</p>
-  <button type="button" id="clearmap">保存した地図を消す</button>
+  <p class="note" id="sizeinfo"></p>
+  <div class="row"><button type="button" id="sizecheck">容量を確認</button><button type="button" id="clearmap">保存した地図を消す</button></div>
 </details>
 
 <h2>点を登録</h2>
@@ -261,7 +262,7 @@ function update() {
   if (!pos) {
     $('dist').textContent = '--';
     $('dir').textContent = '「現在地を取得」を押してください';
-    $('dxy').textContent = $('az').textContent = $('cur').textContent = '--';
+    $('cur').textContent = '--';
     return;
   }
   const g = ll(t);
@@ -271,15 +272,12 @@ function update() {
   $('dist').textContent = fmtD(r.dist);
   $('dist').className = 'dist' + (near ? ' ok' : '');
   $('dir').textContent = near ? 'ほぼ到着。周りを探してください' : DIRS[Math.round(r.az / 22.5) % 16] + 'の方向';
-  $('az').textContent = r.az.toFixed(0) + '°';
-  $('dxy').textContent = fmtM(t.x - c.x, '北', '南') + ' ' + fmtM(t.y - c.y, '東', '西');
   $('cur').textContent = `${t.zone}系 X ${c.x.toFixed(1)} / Y ${c.y.toFixed(1)}`;
   $('acc').textContent = pos.acc ? '±' + Math.round(pos.acc) + ' m' : '--';
   $('acc').style.color = pos.acc > 15 ? 'var(--warn)' : '';
-  const rot = heading == null ? r.az : r.az - heading;
+  const rot = heading == null || !st.live ? r.az : r.az - heading;
   $('arrowG').style.transform = `rotate(${rot}deg)`;
-  $('nlab').setAttribute('transform', heading == null ? '' : `rotate(${-heading})`);
-  $('hd').textContent = heading == null ? '北が上(コンパス未使用)' : 'スマホの向きに連動';
+  $('nlab').setAttribute('transform', heading == null || !st.live ? '' : `rotate(${-heading})`);
 }
 
 // GPS
@@ -292,7 +290,7 @@ $('gps').onclick = () => {
     pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
     $('msg').textContent = pos.acc > 15 ? '精度が低めです。空の開けた所で少し待つと良くなります。' : '';
     $('gps').textContent = '位置を更新中';
-    update(); drawMarkers();
+    update(); drawMarkers(); autoFit();
   }, e => {
     const framed = window.self !== window.top;
     $('msg').textContent = e.code === 1
@@ -310,7 +308,9 @@ function onHead(h) {
   if (smooth == null) smooth = h; else { let d = ((h - smooth + 540) % 360) - 180; smooth = (smooth + d * 0.25 + 360) % 360; }
   heading = smooth; update();
 }
-$('cmp').onclick = async () => {
+let compassOn = false;
+async function startCompass() {
+  if (compassOn) return true;
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       const r = await DeviceOrientationEvent.requestPermission();
@@ -321,9 +321,22 @@ $('cmp').onclick = async () => {
     } else {
       addEventListener('deviceorientation', e => e.absolute && e.alpha != null && onHead(360 - e.alpha));
     }
-    $('cmp').textContent = 'コンパス使用中';
-    setTimeout(() => { if (heading == null) $('msg').textContent = 'コンパスが取れません。矢印は北を上にして表示します。'; }, 3000);
-  } catch (e) { $('msg').textContent = 'コンパスが使えません。矢印は北を上にして表示します。'; }
+    compassOn = true;
+    setTimeout(() => { if (heading == null && st.live) $('msg').textContent = 'コンパスが取れません。矢印は北を上にして表示します。'; }, 3000);
+    return true;
+  } catch (e) { $('msg').textContent = 'コンパスが使えません。矢印は北を上にして表示します。'; return false; }
+}
+let lastFit = 0;
+function autoFit() {
+  if (!st.live || !map || !pos || !target()) return;
+  const now = Date.now(); if (now - lastFit < 2000) return; lastFit = now;
+  fit(true);
+}
+$('live').checked = !!st.live;
+$('live').onchange = async e => {
+  st.live = e.target.checked; save();
+  if (st.live) { await startCompass(); lastFit = 0; autoFit(); }
+  update();
 };
 
 // 地図
@@ -364,12 +377,12 @@ function drawMarkers_() {
     if (t) { const g = ll(t); mk.l = L.polyline([[pos.lat, pos.lon], [g.lat, g.lon]], { color: '#e8590c', weight: 2, dashArray: '6 6' }).addTo(map); }
   }
 }
-function fit() {
+function fit(anim) {
   if (!map) return;
   const t = target(), pts = [];
   if (t) { const g = ll(t); pts.push([g.lat, g.lon]); }
   if (pos) pts.push([pos.lat, pos.lon]);
-  if (pts.length === 1) map.setView(pts[0], 17); else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 18 });
+  if (pts.length === 1) map.setView(pts[0], 17, { animate: !!anim }); else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 18, animate: !!anim });
 }
 if (window.L) {
   map = L.map('map', { zoomControl: true }).setView([36.5, 139.8], 6);
@@ -379,35 +392,67 @@ if (window.L) {
   $('map').innerHTML = '<p class="note" style="padding:12px">地図の部品が読み込めませんでした(圏外など)。矢印と距離は使えます。</p>';
 }
 document.querySelectorAll('.seg button').forEach(b => b.onclick = () => setLayer(b.dataset.l));
-$('fit').onclick = fit;
+$('fit').onclick = () => fit(true);
 
 // 圏外用に地図を保存
-$('savemap').onclick = async () => {
-  const note = $('mapnote');
-  if (!map || !window.caches) { note.textContent = 'この表示では地図を保存できません。'; return; }
+const AVG = { std: 18, pale: 12, photo: 35 }; // 1枚あたりのおおよそのKB
+const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
+let pending = null;
+function tileList() {
   const b = map.getBounds(), z0 = Math.max(map.getZoom(), 10), urls = [];
   for (let z = z0; z <= Math.min(z0 + 3, TILE[st.layer].max); z++) {
     const p1 = map.project(b.getNorthWest(), z).divideBy(256).floor(), p2 = map.project(b.getSouthEast(), z).divideBy(256).floor();
     for (let x = p1.x; x <= p2.x; x++) for (let y = p1.y; y <= p2.y; y++) urls.push(TILE[st.layer].url.replace('{z}', z).replace('{x}', x).replace('{y}', y));
   }
-  if (urls.length > 2500) { note.textContent = `範囲が広すぎます(${urls.length}枚)。もう少し拡大してから保存してください。`; return; }
+  return urls;
+}
+async function cacheSize() {
+  const c = await caches.open(CACHE), keys = await c.keys();
+  let bytes = 0, unknown = 0;
+  for (const k of keys) { const r = await c.match(k); if (!r || r.type === 'opaque') { unknown++; continue; } bytes += (await r.blob()).size; }
+  return { n: keys.length, bytes, unknown };
+}
+async function showSize() {
+  if (!window.caches) { $('sizeinfo').textContent = 'この表示では確認できません。'; return; }
+  $('sizeinfo').textContent = '計算しています…';
+  const s = await cacheSize();
+  $('sizeinfo').textContent = s.n ? `保存済みの地図:${s.n}枚、合計 約${mb(s.bytes)}${s.unknown ? '(大きさ不明 ' + s.unknown + '枚)' : ''}` : '保存済みの地図はありません。';
+}
+$('savemap').onclick = async () => {
+  const note = $('mapnote');
+  if (!map || !window.caches) { note.textContent = 'この表示では地図を保存できません。'; return; }
+  const urls = tileList();
+  if (urls.length > 2500) { note.textContent = `範囲が広すぎます(${urls.length}枚)。もう少し拡大してから保存してください。`; pending = null; return; }
+  const key = urls[0] + urls.length;
+  if (pending !== key) {
+    pending = key;
+    note.textContent = `この範囲は${urls.length}枚、約${mb(urls.length * AVG[st.layer] * 1024)}です。もう一度押すと保存を始めます。`;
+    $('savemap').textContent = '保存を始める';
+    return;
+  }
+  pending = null; $('savemap').textContent = 'この範囲を保存(圏外用)';
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   const c = await caches.open(CACHE);
-  let done = 0, ng = 0, i = 0;
+  let done = 0, ng = 0, i = 0, bytes = 0;
   const one = async u => {
     try {
-      if (await c.match(u)) return;
+      const hit = await c.match(u);
+      if (hit) { if (hit.type !== 'opaque') bytes += (await hit.clone().blob()).size; return; }
       let r = await fetch(u, { mode: 'cors' }).catch(() => null);
       if (!r || !r.ok) r = await fetch(u, { mode: 'no-cors' });
+      if (r.type !== 'opaque') bytes += (await r.clone().blob()).size;
       await c.put(u, r);
     } catch (e) { ng++; }
   };
-  const worker = async () => { while (i < urls.length) { await one(urls[i++]); done++; note.textContent = `保存中… ${done} / ${urls.length} 枚`; } };
+  const worker = async () => { while (i < urls.length) { await one(urls[i++]); done++; note.textContent = `保存中… ${done} / ${urls.length} 枚(${mb(bytes)})`; } };
   await Promise.all(Array.from({ length: 6 }, worker));
   note.textContent = ng === urls.length ? 'この表示画面では地図を保存できませんでした。矢印と距離は圏外でも使えます。'
-    : `保存しました(${urls.length - ng}枚${ng ? '、失敗' + ng + '枚' : ''})。圏外でもこの範囲の地図が出ます。`;
+    : `保存しました(${urls.length - ng}枚、約${mb(bytes)}${ng ? '、失敗' + ng + '枚' : ''})。圏外でもこの範囲の地図が出ます。`;
+  showSize();
 };
-$('clearmap').onclick = async () => { try { await caches.delete(CACHE); $('mapnote').textContent = '保存した地図を消しました。'; } catch (e) {} };
+map && map.on('moveend', () => { if (pending) { pending = null; $('savemap').textContent = 'この範囲を保存(圏外用)'; } });
+$('sizecheck').onclick = showSize;
+$('clearmap').onclick = async () => { try { await caches.delete(CACHE); $('mapnote').textContent = '保存した地図を消しました。'; showSize(); } catch (e) {} };
 
 // 点の登録
 const num = s => { const v = Number(String(s).replace(/[,，\s]/g, '').replace(/[－−]/g, '-')); return isFinite(v) && Math.abs(v) < 400000 ? v : null; };
@@ -416,11 +461,12 @@ $('zone').onchange = e => { st.zone = Number(e.target.value); save(); };
 $('add').onsubmit = e => {
   e.preventDefault();
   const x = num($('px').value), y = num($('py').value), name = $('pname').value.trim() || '点' + (st.pts.length + 1);
-  if (x == null || y == null) { $('addmsg').textContent = 'X と Y を数字(m)で入れてください。'; return; }
+  if (x == null || y == null) { $('addmsg').className = 'msg full'; $('addmsg').textContent = 'X と Y を数字(m)で入れてください。'; return; }
   const p = { id: uid(), name, zone: Number($('zone').value), x, y };
   st.pts.push(p); st.sel = p.id; save();
-  $('px').value = $('py').value = $('pname').value = ''; $('addmsg').textContent = '';
+  $('px').value = $('py').value = $('pname').value = '';
   render(); fit();
+  $('addmsg').className = 'msg full done'; $('addmsg').textContent = `「${name}」を追加して、目的の点にしました。`;
 };
 $('bulkadd').onclick = () => {
   const lines = $('bulk').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -434,6 +480,7 @@ $('bulkadd').onclick = () => {
   }
   if (ok && !target()) st.sel = st.pts[st.pts.length - ok].id;
   save(); render();
+  $('bulkmsg').className = ok ? 'msg done' : 'msg';
   $('bulkmsg').textContent = `${ok}点を追加しました${ng ? '(読めない行が' + ng + '行)' : ''}。`;
   if (ok) $('bulk').value = '';
 };
@@ -449,6 +496,7 @@ $('list').onclick = e => {
 };
 
 render();
+if (st.live && !(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')) startCompass();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && window.self === window.top) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
