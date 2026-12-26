@@ -276,29 +276,48 @@ function update() {
   curAz = r.az;
 }
 
-// GPS
-let watch = null;
-$('gps').onclick = () => {
-  if (!navigator.geolocation) { $('msg').textContent = 'この端末では位置情報が使えません。'; return; }
+// GPS(電波やGPSが途切れても自動で取り直す)
+let watch = null, gpsOn = false, lastFix = 0, retryAt = 0, gpsMsg = false;
+function gpsNote(t) { gpsMsg = !!t; $('msg').textContent = t; }
+function startGps() {
   if (watch != null) navigator.geolocation.clearWatch(watch);
-  $('msg').textContent = '位置を取得しています…';
   watch = navigator.geolocation.watchPosition(p => {
     pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
-    $('msg').textContent = pos.acc > 15 ? '精度が低めです。空の開けた所で少し待つと良くなります。' : '';
-    $('gps').textContent = '位置を更新中';
+    lastFix = Date.now();
+    if (pos.acc > 15) gpsNote('精度が低めです。空の開けた所で少し待つと良くなります。');
+    else if (gpsMsg) gpsNote('');
+    $('gps').textContent = 'GPS使用中';
     update(); drawMarkers(); autoFit();
   }, e => {
-    const framed = window.self !== window.top;
-    $('msg').textContent = e.code === 1
-      ? (framed ? 'この表示画面では位置情報が使えません。ページをブラウザで直接開いてください。' : '位置情報が許可されていません。ブラウザの設定でこのページに位置情報を許可してください。')
-      : '位置が取れません。空の開けた所で、もう一度押してください。';
-  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+    if (e.code === 1) {
+      const framed = window.self !== window.top;
+      gpsOn = false;
+      gpsNote(framed ? 'この表示画面では位置情報が使えません。ページをブラウザで直接開いてください。' : '位置情報が許可されていません。ブラウザの設定でこのページに位置情報を許可してください。');
+      return;
+    }
+    gpsNote(pos ? 'GPSが弱く、位置の更新が止まっています。自動で取り直しています。' : '位置が取れません。自動で取り直しています。');
+    retryGps(3000);
+  }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+}
+function retryGps(ms) {
+  const now = Date.now(); if (!gpsOn || now < retryAt) return;
+  retryAt = now + ms; setTimeout(() => { if (gpsOn) startGps(); }, ms);
+}
+$('gps').onclick = () => {
+  if (!navigator.geolocation) { gpsNote('この端末では位置情報が使えません。'); return; }
+  gpsOn = true; lastFix = Date.now(); gpsNote('位置を取得しています…');
+  startGps();
 };
+// 25秒位置が来なければ取り直す。画面に戻ったときや電波が戻ったときも取り直す
+setInterval(() => { if (gpsOn && !document.hidden && Date.now() - lastFix > 25000) { lastFix = Date.now(); startGps(); } }, 5000);
+const regain = () => { if (gpsOn && !document.hidden) startGps(); };
+document.addEventListener('visibilitychange', regain);
+addEventListener('online', regain);
 
 // コンパス
 // Androidは方位センサー(AbsoluteOrientationSensor)を直接読む。使えなければ向きのイベントで受ける。
 // どちらも一度だけ始め、止めたり付け直したりはしない(付け直すとセンサーが起動し直して途切れるため)。
-let smooth = null, lastEv = 0, curAz = null, dispRot = 0, dispN = 0, sensor = null, source = '';
+let smooth = null, lastEv = 0, lastSensor = 0, curAz = null, dispRot = 0, dispN = 0, sensor = null, source = '';
 function onHead(h) {
   if (h == null || isNaN(h)) return;
   const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
@@ -308,7 +327,7 @@ function onHead(h) {
 }
 const IOS = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
 const hIos = e => { source = 'ev'; onHead(e.webkitCompassHeading); };
-const hAbs = e => { if (sensor || e.alpha == null) return; source = 'ev'; onHead(360 - e.alpha); };
+const hAbs = e => { if (e.alpha == null || Date.now() - lastSensor < 700) return; source = 'ev'; onHead(360 - e.alpha); };
 function useEvents() {
   if (IOS) addEventListener('deviceorientation', hIos);
   else if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', hAbs);
@@ -322,7 +341,7 @@ function useSensor() {
       const [x, y, z, w] = s.quaternion;
       // 画面の上方向が向いている方角(北から時計回り)
       const hd = Math.atan2(2 * (x * y - z * w), 1 - 2 * (x * x + z * z)) * 180 / Math.PI;
-      source = 'sensor';
+      source = 'sensor'; lastSensor = Date.now();
       // referenceFrame 'screen' で画面の回転は反映済みなので、onHead で足す分を先に引いておく
       onHead((hd + 360) % 360 - ((screen.orientation && screen.orientation.angle) || window.orientation || 0));
     });
@@ -341,7 +360,14 @@ async function startCompass() {
     return true;
   } catch (e) { $('msg').textContent = 'コンパスが使えません。矢印は北を上にして表示します。'; return false; }
 }
-// 画面を消して戻ったときだけ、センサーを起こし直す
+// センサーもイベントも3秒以上黙っていたら、センサーだけ起こし直す(5秒に1回まで)
+let sensorKick = 0;
+setInterval(() => {
+  if (!compassOn || !st.live || !sensor || document.hidden) return;
+  const now = Date.now();
+  if (now - lastEv > 3000 && now - sensorKick > 5000) { sensorKick = now; try { sensor.stop(); sensor.start(); } catch (e) {} }
+}, 1000);
+// 画面を消して戻ったときも、センサーを起こし直す
 document.addEventListener('visibilitychange', () => { if (!document.hidden && sensor) { try { sensor.start(); } catch (e) {} } });
 // 矢印は画面の書き換えのたびに少しずつ目標の向きへ回す(一番近い回り方で)
 function draw() {
@@ -387,7 +413,7 @@ function makeLayer(k) {
       return img;
     }
   });
-  return new L_(TILE[k].url, { maxZoom: 18, maxNativeZoom: TILE[k].max, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>' });
+  return new L_(TILE[k].url, { maxZoom: 21, maxNativeZoom: TILE[k].max, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>' });
 }
 function setLayer(k) {
   st.layer = k; save();
@@ -413,10 +439,10 @@ function fit(anim) {
   const t = target(), pts = [];
   if (t) { const g = ll(t); pts.push([g.lat, g.lon]); }
   if (pos) pts.push([pos.lat, pos.lon]);
-  if (pts.length === 1) map.setView(pts[0], 17, { animate: !!anim }); else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 18, animate: !!anim });
+  if (pts.length === 1) map.setView(pts[0], 17, { animate: !!anim }); else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 20, animate: !!anim });
 }
 if (window.L) {
-  map = L.map('map', { zoomControl: true }).setView([36.5, 139.8], 6);
+  map = L.map('map', { zoomControl: true, maxZoom: 21 }).setView([36.5, 139.8], 6);
   setLayer(st.layer);
   fit();
 } else {
