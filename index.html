@@ -64,6 +64,10 @@ h2 small{font-size:13px;font-weight:400;color:var(--sub)}
 #list .b button{min-height:36px;padding:2px 10px;font-size:13px}
 .notes{font-size:13px;color:var(--sub);padding-left:18px;margin:4px 0}
 .notes li{margin:4px 0}
+.first{background:color-mix(in srgb,var(--acc) 14%,var(--bg));border:1px solid var(--acc);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.first p{margin:0 0 8px}
+.first .row a{display:flex;align-items:center;justify-content:center;min-height:44px}
+.first[hidden]{display:none}
 a{color:var(--pri)}
 details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--pri);font-weight:600}
 .leaflet-container{font:inherit}
@@ -73,6 +77,10 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
 <body>
 <main>
 <h1>点さがし <small>平面直角座標 9〜12系</small></h1>
+<div class="first" id="first" hidden>
+  <p>はじめて使う前に、ページの一番下にある「免責事項」を読んでください。このアプリは点を探す目安のためのもので、測量や境界の確定には使えません。</p>
+  <div class="row"><a href="#disclaimer">免責事項を読む</a><button type="button" id="agree">読みました</button></div>
+</div>
 
 <section class="frame" aria-live="polite">
   <div class="top">
@@ -146,6 +154,17 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
   <li>地図:<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>(国土地理院)。地図が出なくても、矢印と距離は使えます。</li>
   <li>点はこの端末のブラウザ内だけに保存されます。座標の変換は国土地理院の計算式(JGD2011・GRS80)でページ内で計算するので、電波がなくても使えます。</li>
 </ul>
+
+<h2 id="disclaimer">免責事項</h2>
+<ol class="notes">
+  <li>点さがしは、現地で点を探すときの目安を示すためのものです。測量成果の作成や、境界・杭の位置の確定には使えません。最終的な確認は、測量機器や現地の標識で行ってください。</li>
+  <li>スマホのGPSとコンパスには誤差があり、位置は数メートルから十数メートル、方向は大きくずれることがあります。</li>
+  <li>座標は国土地理院の計算式で変換していますが、入力や系の選び間違い、SIMAファイルの内容による誤りは、使う人が確かめてください。</li>
+  <li>地図は国土地理院の地理院タイルを使っています。地図の内容や提供の有無は国土地理院によります。</li>
+  <li>登録した点と保存した地図は、そのスマホの中だけにあります。アプリを消すと消えます。</li>
+  <li>山の中では安全を一番にし、歩きながら画面を見ないでください。</li>
+  <li>このアプリを使ったことで生じた損害について、作成者は責任を負いません。</li>
+</ol>
 </main>
 
 <script src="leaflet.js"></script>
@@ -574,6 +593,8 @@ $('list').onclick = e => {
   }
 };
 
+try { if (!localStorage.getItem(KEY + '-agree')) $('first').hidden = false; } catch (e) { $('first').hidden = false; }
+$('agree').onclick = () => { try { localStorage.setItem(KEY + '-agree', '1'); } catch (e) {} $('first').hidden = true; };
 render();
 if (!IOS) startCompass();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && window.self === window.top) navigator.serviceWorker.register('sw.js').catch(() => {});
