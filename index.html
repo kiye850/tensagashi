@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>点さがし</title>
-<meta name="claude:search" content="平面直角座標系のX・Yを登録して、スマホの現在地からその点までの距離と方向を矢印で示す現地踏査用のツール。9系から12系に対応し、国土地理院の計算式で緯度経度に変換する。地理院タイルの標準地図・淡色地図・写真を切り替えて表示でき、圏外用に地図を端末へ保存できる。コンパス、ナビ、杭さがし、測量点の現地確認アプリ。">
+<meta name="claude:search" content="平面直角座標系のX・Yを登録して、スマホの現在地からその点までの距離と方向を矢印で示す現地踏査用のツール。9系から12系に対応し、国土地理院の計算式で緯度経度に変換する。地理院タイルの標準地図・淡色地図・写真を切り替えて表示でき、圏外用に地図を端末へ保存でき、SIMA形式の座標ファイルも取り込める。コンパス、ナビ、杭さがし、測量点の現地確認アプリ。">
 <link rel="stylesheet" href="leaflet.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b5d63">
@@ -27,82 +27,90 @@ select,input,textarea{min-height:44px;padding:8px 10px;border-radius:10px;border
 label{display:block;font-size:13px;color:var(--sub)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>*{flex:1 1 auto}
-.nav{background:var(--card);border-radius:16px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:6px 14px;align-items:center}
-.nav .tgt{grid-column:1/-1}
-.dist{font-size:46px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
-.dir{font-size:18px;font-weight:600}
-.meta{font-size:14px;color:var(--sub);grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 12px}
-.meta b{color:var(--ink);font-weight:600}
+.frame{background:var(--card);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;height:calc(100svh - 64px);min-height:460px;max-height:960px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.dist{font-size:44px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+.dir{font-size:17px;font-weight:600}
+.tname{font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #arrow{width:112px;height:112px;display:block}
-.msg{grid-column:1/-1;font-size:14px;margin:4px 0 0;color:var(--warn)}
-.msg:empty{display:none}
+#mapwrap{position:relative;flex:1;min-height:220px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+#map{position:absolute;inset:0;background:var(--bg)}
+.seg{position:absolute;top:8px;right:8px;z-index:500;display:flex;box-shadow:0 1px 4px rgba(0,0,0,.25);border-radius:10px}
+.seg button{min-height:40px;padding:6px 10px;font-size:14px;border-radius:0;background:var(--bg)}
+.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+.seg button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
+.meta{font-size:14px;color:var(--sub);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:2px 12px;margin-top:6px}
+.meta b{color:var(--ink);font-weight:600}
+.msg{font-size:14px;margin:8px 0 0;color:var(--warn)}
+.msg:empty,.note:empty{display:none}
 .ok{color:var(--pri)!important;font-weight:700}
 .tog{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;color:var(--ink);cursor:pointer}
 .tog input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--pri)}
 .done{color:var(--pri)!important}
-#map{height:48vh;min-height:300px;border-radius:14px;border:1px solid var(--line);margin-top:8px;background:var(--card)}
-.seg{display:flex;gap:0;margin-top:10px}
-.seg button{flex:1;border-radius:0}
-.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
-.seg button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
 .note{font-size:13px;color:var(--sub);margin:6px 0}
 form{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;background:var(--card);padding:12px;border-radius:14px}
 form .full{grid-column:1/-1}
 form .xy{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-ul{list-style:none;padding:0;margin:8px 0}
-li{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
-li.sel{background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 14%,transparent),transparent)}
-li .nm{font-weight:700}
-li .c{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-li .b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-li .b button{min-height:40px;padding:6px 10px;font-size:14px}
+.filebtn{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px dashed var(--pri);border-radius:10px;color:var(--pri);font-size:15px;font-weight:600;cursor:pointer;background:var(--bg)}
+h2 small{font-size:13px;font-weight:400;color:var(--sub)}
+#list{list-style:none;padding:0;margin:4px 0}
+#list li{border-top:1px solid var(--line);padding:3px 4px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;line-height:1.3}
+#list li.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+#list .nm{font-weight:700;font-size:14px}
+#list .c{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+#list .b{display:flex;gap:4px}
+#list .b button{min-height:36px;padding:2px 10px;font-size:13px}
+.notes{font-size:13px;color:var(--sub);padding-left:18px;margin:4px 0}
+.notes li{margin:4px 0}
 a{color:var(--pri)}
 details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--pri);font-weight:600}
 .leaflet-container{font:inherit}
-@media(max-width:420px){.nav{grid-template-columns:minmax(0,1fr) 90px}#arrow{width:90px;height:90px}.dist{font-size:38px}}
+@media(max-width:420px){#arrow{width:96px;height:96px}.dist{font-size:38px}}
 </style>
 </head>
 <body>
 <main>
 <h1>点さがし <small>平面直角座標 9〜12系</small></h1>
 
-<section class="nav" aria-live="polite">
-  <div class="tgt"><label for="tsel">目的の点</label><select id="tsel"></select></div>
-  <div>
-    <div class="dist" id="dist">--</div>
-    <div class="dir" id="dir">位置を取得してください</div>
+<section class="frame" aria-live="polite">
+  <div class="top">
+    <div>
+      <div class="dist" id="dist">--</div>
+      <div class="dir" id="dir">位置を取得してください</div>
+      <div class="tname" id="tname"></div>
+    </div>
+    <svg id="arrow" viewBox="-60 -60 120 120" aria-label="目的の点の方向">
+      <circle r="56" fill="none" stroke="currentColor" stroke-opacity=".18" stroke-width="2"/>
+      <text id="nlab" y="-44" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">北</text>
+      <g id="arrowG"><path d="M0,-46 L20,10 L4,4 L4,38 L-4,38 L-4,4 L-20,10 Z" fill="#e8590c"/></g>
+    </svg>
   </div>
-  <svg id="arrow" viewBox="-60 -60 120 120" aria-label="目的の点の方向">
-    <circle r="56" fill="none" stroke="currentColor" stroke-opacity=".18" stroke-width="2"/>
-    <text id="nlab" y="-44" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">北</text>
-    <g id="arrowG"><path d="M0,-46 L20,10 L4,4 L4,38 L-4,38 L-4,4 L-20,10 Z" fill="#e8590c"/></g>
-  </svg>
-  <div class="meta">
-    <span style="grid-column:1/-1">GPS精度 <b id="acc">--</b></span>
-    <span style="grid-column:1/-1">現在地 <b id="cur">--</b></span>
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div class="seg" role="group" aria-label="地図の種類">
+      <button type="button" data-l="std" aria-pressed="true">標準</button>
+      <button type="button" data-l="pale" aria-pressed="false">淡色</button>
+      <button type="button" data-l="photo" aria-pressed="false">写真</button>
+    </div>
   </div>
-  <p class="msg" id="msg"></p>
-  <div class="row" style="grid-column:1/-1;margin-top:6px">
-    <button class="pri" id="gps" type="button">現在地を取得</button>
-    <label class="tog"><input type="checkbox" id="live"> 地図を自動で拡大</label>
-  </div>
-  <p class="note" style="grid-column:1/-1;margin:0">矢印はいつもスマホの向きに合わせて回ります。「地図を自動で拡大」をオンにすると、地図も現在地と目的の点が入るように自動で拡大します。</p>
 </section>
 
-<h2>地図</h2>
-<div class="seg" role="group" aria-label="地図の種類">
-  <button type="button" data-l="std" aria-pressed="true">標準地図</button>
-  <button type="button" data-l="pale" aria-pressed="false">淡色地図</button>
-  <button type="button" data-l="photo" aria-pressed="false">写真</button>
+<p class="msg" id="msg"></p>
+<div class="row" style="margin-top:10px">
+  <button class="pri" id="gps" type="button">現在地を取得</button>
+  <label class="tog"><input type="checkbox" id="live"> 地図を自動で拡大</label>
 </div>
-<div id="map"></div>
+<div style="margin-top:8px"><label for="tsel">目的の点</label><select id="tsel"></select></div>
+<div class="meta">
+  <span>GPS精度 <b id="acc">--</b></span>
+  <span>現在地 <b id="cur">--</b></span>
+</div>
 <div class="row" style="margin-top:8px">
   <button type="button" id="fit">点と現在地を表示</button>
-  <button type="button" id="savemap">この範囲を保存(圏外用)</button>
+  <button type="button" id="savemap">この範囲を現場に行く前に保存(圏外用)</button>
 </div>
-<p class="note" id="mapnote">地図:<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>(国土地理院)。地図が出なくても、矢印と距離は使えます。</p>
+<p class="note" id="mapnote"></p>
 <details id="mapmgr"><summary>保存した地図の管理(容量の確認)</summary>
-  <p class="note">保存は「今選んでいる地図の種類」だけです。表示中の範囲を、今の拡大から3段階細かい所まで保存します。保存した地図は電波がなくても表示されます。</p>
   <p class="note" id="sizeinfo"></p>
   <div class="row"><button type="button" id="sizecheck">容量を確認</button><button type="button" id="clearmap">保存した地図を消す</button></div>
   <p class="note" id="cdiag"></p>
@@ -118,17 +126,22 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
   </div>
   <button class="pri full" type="submit">追加して目的の点にする</button>
   <p class="msg full" id="addmsg" style="margin:0"></p>
+  <label class="filebtn full" for="sima">SIMAファイルを取り込む(USBメモリなど)</label>
+  <input type="file" id="sima" accept=".sim,.SIM,.txt,.csv,text/plain" hidden>
+  <p class="msg full" id="simamsg" style="margin:0"></p>
 </form>
-<details><summary>まとめて貼り付け</summary>
-  <p class="note">1行に1点、「点名, X, Y」の順(カンマ・タブ・空白区切り)。上で選んだ系で登録します。</p>
-  <textarea id="bulk" rows="5" placeholder="No.1, -35367.230, -5995.185"></textarea>
-  <button type="button" id="bulkadd" style="margin-top:8px">まとめて追加</button>
-  <p class="msg" id="bulkmsg"></p>
-</details>
 
-<h2>登録した点</h2>
+<h2>登録した点 <small id="count"></small></h2>
 <ul id="list"></ul>
-<p class="note">点はこの端末のブラウザ内だけに保存されます。座標の変換は国土地理院の計算式(JGD2011・GRS80)でページ内で計算するので、電波がなくても使えます。</p>
+
+<h2>使い方とお知らせ</h2>
+<ul class="notes">
+  <li>矢印はいつもスマホの向きに合わせて回ります。「地図を自動で拡大」をオンにすると、地図も現在地と目的の点が入るように自動で拡大します。</li>
+  <li>「この範囲を現場に行く前に保存」は、今選んでいる地図の種類だけを保存します。表示中の範囲を、今の拡大から3段階細かい所まで保存し、保存した地図は電波がなくても表示されます。</li>
+  <li>SIMAファイルは、上で選んだ系の座標として取り込みます。USBメモリはスマホにつないでから、ファイルを選ぶ画面で選んでください。</li>
+  <li>地図:<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>(国土地理院)。地図が出なくても、矢印と距離は使えます。</li>
+  <li>点はこの端末のブラウザ内だけに保存されます。座標の変換は国土地理院の計算式(JGD2011・GRS80)でページ内で計算するので、電波がなくても使えます。</li>
+</ul>
 </main>
 
 <script src="leaflet.js"></script>
@@ -244,19 +257,17 @@ function render() {
   const t = target();
   $('zone').value = String(st.zone);
   $('tsel').innerHTML = st.pts.length ? st.pts.map(p => `<option value="${esc(p.id)}"${p.id === st.sel ? ' selected' : ''}>${esc(p.name)}(${p.zone}系)</option>`).join('') : '<option>点を登録してください</option>';
-  $('list').innerHTML = st.pts.map(p => {
-    const g = ll(p);
-    return `<li class="${p.id === st.sel ? 'sel' : ''}"><div><div class="nm">${esc(p.name)}</div>
-      <div class="c">${p.zone}系 X ${p.x.toFixed(3)} / Y ${p.y.toFixed(3)}<br>緯度 ${g.lat.toFixed(8)} 経度 ${g.lon.toFixed(8)}</div>
-      <a href="https://maps.gsi.go.jp/#18/${g.lat.toFixed(7)}/${g.lon.toFixed(7)}/" target="_blank" rel="noopener">地理院地図で見る</a></div>
-      <div class="b"><button type="button" data-go="${esc(p.id)}">目的にする</button><button type="button" data-del="${esc(p.id)}">削除</button></div></li>`;
-  }).join('') || '<li><div class="c">まだ点がありません。</div></li>';
+  $('list').innerHTML = st.pts.map(p => `<li class="${p.id === st.sel ? 'sel' : ''}"><div><div class="nm">${esc(p.name)} <span class="c">${p.zone}系</span></div>
+      <div class="c">X ${p.x.toFixed(3)}<br>Y ${p.y.toFixed(3)}</div></div>
+      <div class="b"><button type="button" data-go="${esc(p.id)}">目的</button><button type="button" data-del="${esc(p.id)}">削除</button></div></li>`).join('') || '<li><div class="c">まだ点がありません。</div></li>';
+  $('count').textContent = st.pts.length ? `${st.pts.length}点` : '';
   update();
   drawMarkers();
 }
 
 function update() {
   const t = target();
+  $('tname').textContent = t ? '目的:' + t.name : '';
   if (!t) { $('dist').textContent = '--'; $('dir').textContent = '目的の点がありません'; return; }
   if (!pos) {
     $('dist').textContent = '--';
@@ -389,7 +400,7 @@ function makeLayer(k) {
       const img = document.createElement('img'); img.alt = '';
       const url = this.getTileUrl(coords);
       img.onload = () => { tileOk++; if (img.dataset.b) URL.revokeObjectURL(img.src); done(null, img); };
-      img.onerror = () => { tileNg++; if (tileNg > 8 && !tileOk) $('mapnote').innerHTML = '地図の画像が読めません(圏外か、表示画面の制限)。矢印と距離は使えます。出典:<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>'; done(new Error('tile'), img); };
+      img.onerror = () => { tileNg++; if (tileNg > 8 && !tileOk) $('mapnote').textContent = '地図の画像が読めません(圏外か、表示画面の制限)。矢印と距離は使えます。'; done(new Error('tile'), img); };
       const net = () => { img.src = url; };
       if (window.caches) caches.open(CACHE).then(c => c.match(url)).then(r => {
         if (r && r.type !== 'opaque') return r.blob().then(b => { img.dataset.b = 1; img.src = URL.createObjectURL(b); });
@@ -472,7 +483,7 @@ $('savemap').onclick = async () => {
     $('savemap').textContent = '保存を始める';
     return;
   }
-  pending = null; $('savemap').textContent = 'この範囲を保存(圏外用)';
+  pending = null; $('savemap').textContent = 'この範囲を現場に行く前に保存(圏外用)';
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   const c = await caches.open(CACHE);
   let done = 0, ng = 0, i = 0, bytes = 0;
@@ -492,7 +503,7 @@ $('savemap').onclick = async () => {
     : `保存しました(${urls.length - ng}枚、約${mb(bytes)}${ng ? '、失敗' + ng + '枚' : ''})。圏外でもこの範囲の地図が出ます。`;
   showSize();
 };
-map && map.on('moveend', () => { if (pending) { pending = null; $('savemap').textContent = 'この範囲を保存(圏外用)'; } });
+map && map.on('moveend', () => { if (pending) { pending = null; $('savemap').textContent = 'この範囲を現場に行く前に保存(圏外用)'; } });
 $('sizecheck').onclick = showSize;
 $('clearmap').onclick = async () => { try { await caches.delete(CACHE); $('mapnote').textContent = '保存した地図を消しました。'; showSize(); } catch (e) {} };
 
@@ -510,21 +521,43 @@ $('add').onsubmit = e => {
   render(); fit();
   $('addmsg').className = 'msg full done'; $('addmsg').textContent = `「${name}」を追加して、目的の点にしました。`;
 };
-$('bulkadd').onclick = () => {
-  const lines = $('bulk').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  let ok = 0, ng = 0;
-  for (const ln of lines) {
-    const f = ln.split(/[,\t，]+|\s+/).filter(Boolean);
-    if (f.length < 3) { ng++; continue; }
-    const x = num(f[f.length - 2]), y = num(f[f.length - 1]);
-    if (x == null || y == null) { ng++; continue; }
-    st.pts.push({ id: uid(), name: f.slice(0, -2).join(' '), zone: st.zone, x, y }); ok++;
+// SIMA(座標データ)の取り込み:A01,点番号,点名,X,Y,H の行を読む
+function decodeText(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { try { return new TextDecoder('shift_jis').decode(buf); } catch (e2) { return new TextDecoder().decode(buf); } }
+}
+function parseSima(text) {
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const f = raw.split(',').map(s => s.trim());
+    if (f[0] !== 'A01') continue;
+    const x = num(f[3]), y = num(f[4]);
+    if (x == null || y == null) continue;
+    out.push({ name: f[2] || f[1] || '点', x, y });
   }
-  if (ok && !target()) st.sel = st.pts[st.pts.length - ok].id;
-  save(); render();
-  $('bulkmsg').className = ok ? 'msg done' : 'msg';
-  $('bulkmsg').textContent = `${ok}点を追加しました${ng ? '(読めない行が' + ng + '行)' : ''}。`;
-  if (ok) $('bulk').value = '';
+  return out;
+}
+$('sima').onchange = async e => {
+  const file = e.target.files && e.target.files[0]; if (!file) return;
+  const m = $('simamsg');
+  try {
+    const pts = parseSima(decodeText(await file.arrayBuffer()));
+    if (!pts.length) { m.className = 'msg full'; m.textContent = 'このファイルから座標(A01の行)が見つかりませんでした。'; return; }
+    const zone = Number($('zone').value);
+    const key = p => p.zone + '|' + p.name + '|' + p.x.toFixed(3) + '|' + p.y.toFixed(3);
+    const have = new Set(st.pts.map(key));
+    let added = 0, dup = 0;
+    for (const q of pts) {
+      const p = { id: uid(), name: q.name, zone, x: q.x, y: q.y };
+      if (have.has(key(p))) { dup++; continue; }
+      have.add(key(p)); st.pts.push(p); added++;
+    }
+    if (added && !target()) st.sel = st.pts[st.pts.length - added].id;
+    save(); render();
+    m.className = 'msg full done';
+    m.textContent = `${zone}系として${added}点を取り込みました${dup ? '(同じ点' + dup + '点は飛ばしました)' : ''}。`;
+  } catch (err) { m.className = 'msg full'; m.textContent = 'ファイルを読めませんでした。'; }
+  e.target.value = '';
 };
 $('tsel').onchange = e => { st.sel = e.target.value; save(); render(); fit(); };
 let delArm = null;
@@ -532,7 +565,7 @@ $('list').onclick = e => {
   const go = e.target.dataset.go, del = e.target.dataset.del;
   if (go) { st.sel = go; save(); render(); fit(); scrollTo({ top: 0, behavior: 'smooth' }); }
   if (del) {
-    if (delArm !== del) { delArm = del; e.target.textContent = 'もう一度押すと削除'; return; }
+    if (delArm !== del) { delArm = del; e.target.textContent = 'もう一度'; return; }
     st.pts = st.pts.filter(p => p.id !== del); if (st.sel === del) st.sel = st.pts[0] ? st.pts[0].id : null; delArm = null; save(); render();
   }
 };
