@@ -27,21 +27,23 @@ select,input,textarea{min-height:44px;padding:8px 10px;border-radius:10px;border
 label{display:block;font-size:13px;color:var(--sub)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>*{flex:1 1 auto}
-.frame{background:var(--card);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;height:calc(100svh - 64px);min-height:460px;max-height:960px}
+.frame{background:var(--card);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .dist{font-size:44px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
 .dir{font-size:17px;font-weight:600}
 .tname{font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #arrow{width:112px;height:112px;display:block}
-#mapwrap{position:relative;flex:1;min-height:220px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+#mapwrap{position:relative;height:calc((100svh - 200px) * .6);min-height:200px;max-height:520px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
 #map{position:absolute;inset:0;background:var(--bg)}
 .seg{position:absolute;top:8px;right:8px;z-index:500;display:flex;box-shadow:0 1px 4px rgba(0,0,0,.25);border-radius:10px}
 .seg button{min-height:40px;padding:6px 10px;font-size:14px;border-radius:0;background:var(--bg)}
 .seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
 .seg button[aria-pressed=true]{background:var(--pri);color:#fff;border-color:var(--pri)}
-.meta{font-size:14px;color:var(--sub);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:2px 12px;margin-top:6px}
+.meta{font-size:13px;color:var(--sub);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:2px 12px}
+.frame .row>*{flex:1 1 0}
+.frame select{min-height:44px}
 .meta b{color:var(--ink);font-weight:600}
-.msg{font-size:14px;margin:8px 0 0;color:var(--warn)}
+.msg{font-size:14px;margin:0;color:var(--warn)}
 .msg:empty,.note:empty{display:none}
 .ok{color:var(--pri)!important;font-weight:700}
 .tog{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;color:var(--ink);cursor:pointer}
@@ -93,20 +95,22 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
       <button type="button" data-l="photo" aria-pressed="false">写真</button>
     </div>
   </div>
+  <p class="msg" id="msg"></p>
+  <div class="row">
+    <button class="pri" id="gps" type="button">現在地を取得</button>
+    <button type="button" id="fit">点と現在地を表示</button>
+  </div>
+  <div class="row">
+    <select id="tsel" aria-label="目的の点"></select>
+    <label class="tog"><input type="checkbox" id="live"> 地図を自動で拡大</label>
+  </div>
+  <div class="meta">
+    <span>GPS精度 <b id="acc">--</b></span>
+    <span>現在地 <b id="cur">--</b></span>
+  </div>
 </section>
 
-<p class="msg" id="msg"></p>
 <div class="row" style="margin-top:10px">
-  <button class="pri" id="gps" type="button">現在地を取得</button>
-  <label class="tog"><input type="checkbox" id="live"> 地図を自動で拡大</label>
-</div>
-<div style="margin-top:8px"><label for="tsel">目的の点</label><select id="tsel"></select></div>
-<div class="meta">
-  <span>GPS精度 <b id="acc">--</b></span>
-  <span>現在地 <b id="cur">--</b></span>
-</div>
-<div class="row" style="margin-top:8px">
-  <button type="button" id="fit">点と現在地を表示</button>
   <button type="button" id="savemap">この範囲を現場に行く前に保存(圏外用)</button>
 </div>
 <p class="note" id="mapnote"></p>
