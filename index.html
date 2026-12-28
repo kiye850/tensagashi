@@ -64,6 +64,8 @@ h2 small{font-size:13px;font-weight:400;color:var(--sub)}
 #list .b button{min-height:36px;padding:2px 10px;font-size:13px}
 .notes{font-size:13px;color:var(--sub);padding-left:18px;margin:4px 0}
 .notes li{margin:4px 0}
+button.danger{color:light-dark(#b42318,#ff8a80);border-color:currentColor;background:var(--bg)}
+button.danger.armed{background:light-dark(#b42318,#ff8a80);color:var(--bg)}
 .first{background:color-mix(in srgb,var(--acc) 14%,var(--bg));border:1px solid var(--acc);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:14px}
 .first p{margin:0 0 8px}
 .first .row a{display:flex;align-items:center;justify-content:center;min-height:44px}
@@ -145,11 +147,14 @@ details{margin-top:10px}summary{min-height:44px;display:flex;align-items:center;
 
 <h2>登録した点 <small id="count"></small></h2>
 <ul id="list"></ul>
+<div class="row"><button type="button" id="clearall" class="danger">登録した点をすべて消す</button></div>
+<p class="msg" id="clearmsg"></p>
 
 <h2>使い方とお知らせ</h2>
 <ul class="notes">
   <li>矢印はいつもスマホの向きに合わせて回ります。「地図を自動で拡大」をオンにすると、地図も現在地と目的の点が入るように自動で拡大します。</li>
   <li>「この範囲を現場に行く前に保存」は、今選んでいる地図の種類だけを保存します。表示中の範囲を、今の拡大から3段階細かい所まで保存し、保存した地図は電波がなくても表示されます。</li>
+  <li>「登録した点をすべて消す」は、2回押すと全部の点を消します。消した点は元に戻せません。</li>
   <li>SIMAファイルは、上で選んだ系の座標として取り込みます。USBメモリはスマホにつないでから、ファイルを選ぶ画面で選んでください。</li>
   <li>地図:<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>(国土地理院)。地図が出なくても、矢印と距離は使えます。</li>
   <li>点はこの端末のブラウザ内だけに保存されます。座標の変換は国土地理院の計算式(JGD2011・GRS80)でページ内で計算するので、電波がなくても使えます。</li>
@@ -583,6 +588,21 @@ $('sima').onchange = async e => {
   e.target.value = '';
 };
 $('tsel').onchange = e => { st.sel = e.target.value; save(); render(); fit(); };
+let clearArm = null;
+$('clearall').onclick = () => {
+  const b = $('clearall'), m = $('clearmsg');
+  if (!st.pts.length) { m.className = 'msg'; m.textContent = '消す点がありません。'; return; }
+  if (!clearArm) {
+    b.textContent = `本当に${st.pts.length}点すべて消す(もう一度押す)`; b.classList.add('armed');
+    m.className = 'msg'; m.textContent = '消した点は元に戻せません。';
+    clearArm = setTimeout(() => { clearArm = null; b.textContent = '登録した点をすべて消す'; b.classList.remove('armed'); m.textContent = ''; }, 5000);
+    return;
+  }
+  clearTimeout(clearArm); clearArm = null;
+  const n = st.pts.length; st.pts = []; st.sel = null; save(); render();
+  b.textContent = '登録した点をすべて消す'; b.classList.remove('armed');
+  m.className = 'msg done'; m.textContent = `${n}点を消しました。`;
+};
 let delArm = null;
 $('list').onclick = e => {
   const go = e.target.dataset.go, del = e.target.dataset.del;

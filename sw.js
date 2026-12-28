@@ -1,5 +1,5 @@
 // 点さがし:圏外でもアプリと保存済みの地図を開けるようにする
-const VER = 'tensagashi-v12', TILES = 'gsi-tiles-v1';
+const VER = 'tensagashi-v13', TILES = 'gsi-tiles-v1';
 const FILES = ['./', './index.html', './leaflet.js', './leaflet.css', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
